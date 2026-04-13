@@ -1,0 +1,169 @@
+---
+title: "Dozzle environment variables and CLI flags reference"
+description: "Complete reference for all DOZZLE_* environment variables, CLI flags, and subcommands. Covers auth, filters, remote agents, Kubernetes namespaces, and more."
+---
+
+Dozzle follows the [12-factor app](https://12factor.net/) model. Every CLI flag has an equivalent environment variable, and both are interchangeable. Environment variables are the recommended approach when running Dozzle as a container.
+
+<Tip>
+  Flags that accept multiple values — like `--remote-host` and `--remote-agent` — can be repeated (`--remote-agent host1:7007 --remote-agent host2:7007`) or provided as a comma-separated environment variable (`DOZZLE_REMOTE_AGENT=host1:7007,host2:7007`).
+</Tip>
+
+## Global options
+
+These options apply to the main `dozzle` server command.
+
+### Server
+
+| Flag | Env variable | Default | Description |
+|---|---|---|---|
+| `--addr` | `DOZZLE_ADDR` | `:8080` | Host and port to bind the HTTP server to. Rarely needs to change inside a container. |
+| `--base` | `DOZZLE_BASE` | `/` | Base path for the HTTP router. Set this when serving Dozzle under a sub-path (e.g. `/logs`). |
+| `--hostname` | `DOZZLE_HOSTNAME` | `""` | Display name for this Dozzle instance. Useful when running multiple instances. |
+| `--level` | `DOZZLE_LEVEL` | `info` | Log level for the Dozzle process itself. Use `debug` for verbose output. |
+| `--mode` | `DOZZLE_MODE` | `server` | Deployment mode. Accepts `server`, `swarm`, or `k8s`. |
+| `--timeout` | `DOZZLE_TIMEOUT` | `10s` | Timeout for the Docker client. Accepts Go duration strings (`10s`, `1m`, etc.). |
+| `--no-analytics` | `DOZZLE_NO_ANALYTICS` | `false` | Disable anonymous usage analytics sent to Google Analytics. |
+| `--release-check-mode` | `DOZZLE_RELEASE_CHECK_MODE` | `automatic` | Controls how Dozzle checks for new releases. Set to `manual` to disable automatic checks. |
+
+<Note>
+  Dozzle collects anonymous configuration data to help prioritize features and fixes. No personally identifiable information is collected. Use `--no-analytics` or `DOZZLE_NO_ANALYTICS=true` to opt out.
+</Note>
+
+### Authentication
+
+| Flag | Env variable | Default | Description |
+|---|---|---|---|
+| `--auth-provider` | `DOZZLE_AUTH_PROVIDER` | `none` | Authentication provider. Accepts `none`, `simple`, or `forward-proxy`. |
+| `--auth-ttl` | `DOZZLE_AUTH_TTL` | `session` | Lifetime of the auth token. Accepts duration strings like `12h`. Valid units: `s`, `m`, `h`. Defaults to the browser session. |
+| `--auth-header-user` | `DOZZLE_AUTH_HEADER_USER` | `Remote-User` | HTTP header carrying the username in a forward-proxy setup. |
+| `--auth-header-email` | `DOZZLE_AUTH_HEADER_EMAIL` | `Remote-Email` | HTTP header carrying the email address in a forward-proxy setup. |
+| `--auth-header-name` | `DOZZLE_AUTH_HEADER_NAME` | `Remote-Name` | HTTP header carrying the display name in a forward-proxy setup. |
+| `--auth-header-filter` | `DOZZLE_AUTH_HEADER_FILTER` | `Remote-Filter` | HTTP header used to apply container filters per user in a forward-proxy setup. |
+| `--auth-header-roles` | `DOZZLE_AUTH_HEADER_ROLES` | `Remote-Roles` | HTTP header carrying user roles in a forward-proxy setup. |
+| `--auth-logout-url` | `DOZZLE_AUTH_LOGOUT_URL` | `""` | URL to redirect to on logout. Used with forward-proxy authentication. |
+
+<Tip>
+  For simple file-based auth, create a `users.yml` file in `/data` and set `DOZZLE_AUTH_PROVIDER=simple`. See the [`generate` subcommand](#generate) below for a quick way to create this file. For full details, see [Authentication](/features/authentication).
+</Tip>
+
+### Container filtering
+
+| Flag | Env variable | Default | Description |
+|---|---|---|---|
+| `--filter` | `DOZZLE_FILTER` | `""` | Filter which containers Dozzle displays, using Docker filter syntax (e.g. `name=web`, `label=com.example.app`). Can be specified multiple times. |
+
+### Container actions and shell
+
+| Flag | Env variable | Default | Description |
+|---|---|---|---|
+| `--enable-actions` | `DOZZLE_ENABLE_ACTIONS` | `false` | Allow users to start, stop, and restart containers from the Dozzle UI. Disabled by default for security. |
+| `--enable-shell` | `DOZZLE_ENABLE_SHELL` | `false` | Allow users to open an interactive shell inside containers from the Dozzle UI. Disabled by default for security. |
+| `--disable-avatars` | `DOZZLE_DISABLE_AVATARS` | `false` | Disable avatar images for authenticated users. |
+
+<Warning>
+  Enabling `--enable-actions` or `--enable-shell` gives any user with access to the Dozzle UI the ability to affect running containers. Always combine these options with authentication.
+</Warning>
+
+### Remote hosts and agents
+
+| Flag | Env variable | Default | Description |
+|---|---|---|---|
+| `--remote-host` | `DOZZLE_REMOTE_HOST` | — | One or more remote Docker hosts to monitor (e.g. `tcp://192.168.1.10:2375`). Repeatable. |
+| `--remote-agent` | `DOZZLE_REMOTE_AGENT` | — | One or more Dozzle agent endpoints to connect to (e.g. `192.168.1.10:7007`). Repeatable. |
+| `--cert` | `DOZZLE_CERT` | `dozzle_cert.pem` | Path to the TLS certificate file used for agent connections. |
+| `--key` | `DOZZLE_KEY` | `dozzle_key.pem` | Path to the TLS private key file used for agent connections. |
+
+### Kubernetes
+
+| Flag | Env variable | Default | Description |
+|---|---|---|---|
+| `--namespace` | `DOZZLE_NAMESPACE` | `""` | Kubernetes namespace(s) to monitor. Repeatable or comma-separated. Leave empty to monitor all namespaces. |
+
+## Subcommands
+
+Dozzle ships with three subcommands in addition to the main server.
+
+### `agent`
+
+Starts a lightweight gRPC agent that exposes the local Docker socket to a remote Dozzle instance over TLS. Run this on each additional Docker host you want to monitor.
+
+```bash
+docker run -v /var/run/docker.sock:/var/run/docker.sock \
+  -p 7007:7007 \
+  amir20/dozzle:latest agent
+```
+
+| Flag | Env variable | Default | Description |
+|---|---|---|---|
+| `--addr` | `DOZZLE_AGENT_ADDR` | `:7007` | Address the agent listens on. |
+
+On the central Dozzle instance, point to the agent using `--remote-agent` or `DOZZLE_REMOTE_AGENT`:
+
+```bash
+docker run -v /var/run/docker.sock:/var/run/docker.sock \
+  -p 8080:8080 \
+  amir20/dozzle:latest \
+  --remote-agent 192.168.1.10:7007
+```
+
+See [Agent mode](/deployment/agent-mode) for full setup instructions including TLS certificate configuration.
+
+### `healthcheck`
+
+Checks whether the Dozzle server process is responding. Use this as a Docker `HEALTHCHECK` instruction. It is not enabled by default because it adds a small amount of CPU usage.
+
+```bash
+dozzle healthcheck
+```
+
+Example Docker Compose configuration:
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - dozzle_data:/data
+    ports:
+      - 8080:8080
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  dozzle_data:
+```
+
+See [Healthcheck](/operations/healthcheck) for more details.
+
+### `generate`
+
+Generates a `users.yml` entry for simple file-based authentication. Pipe the output directly into your `users.yml` file.
+
+```bash
+docker run --rm amir20/dozzle:latest generate <username> \
+  --password <password> \
+  --email user@example.com \
+  --name "Full Name" \
+  --user-roles shell \
+  > users.yml
+```
+
+| Flag | Description | Default |
+|---|---|---|
+| `--password` | User's password (hashed before storage). | — |
+| `--email` | User's email address. Used for avatar display. | — |
+| `--name` | User's display name. | — |
+| `--user-filter` | Container filter applied to this user (e.g. `name=web`). | — |
+| `--user-roles` | Roles granted to this user (e.g. `shell`). | — |
+
+<Tip>
+  Run `docker run --rm amir20/dozzle:latest generate --help` to see all available options for the `generate` subcommand.
+</Tip>
+
+See [Authentication](/features/authentication) for the full `users.yml` format and role definitions.

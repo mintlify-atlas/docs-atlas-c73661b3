@@ -1,0 +1,147 @@
+---
+title: Connect Dozzle to remote Docker hosts via TCP or proxy
+description: Use --remote-host or DOZZLE_REMOTE_HOST to monitor remote Docker daemons via TLS or a socket proxy. Agents are recommended over remote hosts for new setups.
+---
+
+Dozzle can connect directly to remote Docker hosts over TCP using `--remote-host` or `DOZZLE_REMOTE_HOST`. You secure the connection either with Docker TLS certificates or by placing a socket proxy in front of the remote Docker daemon.
+
+<Warning>
+  Remote hosts have been superseded by [agent mode](/deployment/agent-mode). Agents are more secure, reconnect automatically, support container filters, and do not require you to expose the Docker socket over the network. Remote host support remains available, but agents are strongly recommended for new setups. See the [agent vs remote connection comparison](/deployment/agent-mode#comparison-agent-vs-remote-connection) for a full breakdown.
+</Warning>
+
+## Connect with TLS
+
+When the remote Docker daemon is configured to listen on a TCP port with TLS (port `2376` by convention), mount your certificate bundle to `/certs` inside the Dozzle container.
+
+**Expected certificate layout:**
+
+- Single host: `/certs/ca.pem`, `/certs/cert.pem`, `/certs/key.pem`
+- Multiple hosts: `/certs/{host}/ca.pem`, `/certs/{host}/cert.pem`, `/certs/{host}/key.pem`
+
+The `{host}` value must match the IP address or FQDN you pass to `--remote-host` (not the display label).
+
+<CodeGroup>
+
+```bash CLI
+docker run -d \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /path/to/certs:/certs \
+  -p 8080:8080 \
+  amir20/dozzle:latest \
+  --remote-host tcp://167.99.1.1:2376 \
+  --remote-host tcp://167.99.1.2:2376
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /path/to/certs:/certs
+    ports:
+      - 8080:8080
+    environment:
+      DOZZLE_REMOTE_HOST: tcp://167.99.1.1:2376,tcp://167.99.1.2:2376
+```
+
+</CodeGroup>
+
+When using `DOZZLE_REMOTE_HOST`, provide multiple hosts as a comma-separated list. When using the `--remote-host` flag on the CLI, repeat the flag for each host.
+
+## Connect with a socket proxy
+
+If you are on a private network and prefer not to set up Docker TLS, you can use [Docker Socket Proxy](https://github.com/Tecnativa/docker-socket-proxy). It exposes a filtered subset of the Docker API over plain TCP — Dozzle never writes to Docker, so minimal read permissions are sufficient.
+
+Start the proxy on the remote host:
+
+```bash
+docker run -d \
+  --privileged \
+  -e CONTAINERS=1 \
+  -e INFO=1 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -p 2375:2375 \
+  tecnativa/docker-socket-proxy
+```
+
+<Tip>
+  `CONTAINERS=1` is required to list running containers. `EVENTS` is enabled by default in the socket proxy. `INFO=1` is needed for host system information.
+</Tip>
+
+Then point Dozzle at the proxy — no certificates required:
+
+<CodeGroup>
+
+```bash CLI
+docker run -d -p 8080:8080 amir20/dozzle:latest \
+  --remote-host tcp://123.1.1.1:2375
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    ports:
+      - 8080:8080
+    environment:
+      DOZZLE_REMOTE_HOST: tcp://123.1.1.1:2375
+```
+
+</CodeGroup>
+
+<Warning>
+  Docker Socket Proxy exposes the Docker API over the network. Only use it on private networks or behind a firewall. Never expose it to the public internet.
+</Warning>
+
+## Add display labels to hosts
+
+By default, Dozzle shows the host's IP or FQDN in the UI. Append a label to the connection string with `|` to display a friendlier name:
+
+<CodeGroup>
+
+```bash CLI
+docker run -d \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -p 8080:8080 \
+  amir20/dozzle:latest \
+  --remote-host tcp://123.1.1.1:2375|foobar.com
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /path/to/certs:/certs
+    ports:
+      - 8080:8080
+    environment:
+      DOZZLE_REMOTE_HOST: tcp://167.99.1.1:2376|foo.com,tcp://167.99.1.2:2376|bar.com
+```
+
+</CodeGroup>
+
+The label after `|` is purely cosmetic — the certificate directory lookup still uses the IP or FQDN before `|`.
+
+## Change the localhost label
+
+The local Docker socket connection is treated specially and is not configured with `--remote-host`. To change how the local host appears in the UI, use `--hostname` or `DOZZLE_HOSTNAME`:
+
+```bash
+docker run -d \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -p 8080:8080 \
+  -e DOZZLE_HOSTNAME=my-server \
+  amir20/dozzle:latest
+```
+
+## Duplicate host IDs
+
+Dozzle identifies each host using Docker's system ID (or swarm node ID in a swarm). If two hosts share the same ID, only one will appear in the UI. To reset the ID on a host, remove the engine ID file and restart Docker:
+
+```bash
+rm /var/lib/docker/engine-id
+systemctl restart docker
+```

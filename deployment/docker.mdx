@@ -1,0 +1,122 @@
+---
+title: Deploy Dozzle as a Docker or Docker Compose service
+description: Run Dozzle as a Docker container or with Compose. Mount the Docker socket, persist settings with a /data volume, and enable auth or container actions.
+---
+
+Dozzle is distributed as a single Docker image. You mount the Docker socket, expose port 8080, and optionally mount a `/data` volume for persistence. The sections below walk you through the quickest path to a running instance and explain the key options you can tune.
+
+## Quickstart
+
+<Steps>
+  <Step title="Pull and run the image">
+    Choose CLI or Compose depending on your workflow.
+
+    <CodeGroup>
+
+    ```bash CLI
+    docker run -d \
+      -v /var/run/docker.sock:/var/run/docker.sock \
+      -v dozzle_data:/data \
+      -p 8080:8080 \
+      amir20/dozzle:latest
+    ```
+
+    ```yaml docker-compose.yml
+    # Run with: docker compose up -d
+    services:
+      dozzle:
+        image: amir20/dozzle:latest
+        volumes:
+          - /var/run/docker.sock:/var/run/docker.sock
+          - dozzle_data:/data
+        ports:
+          - 8080:8080
+        environment:
+          # Uncomment to enable container actions (stop, start, restart)
+          # - DOZZLE_ENABLE_ACTIONS=true
+          #
+          # Uncomment to allow access to container shells
+          # - DOZZLE_ENABLE_SHELL=true
+          #
+          # Uncomment to enable authentication
+          # - DOZZLE_AUTH_PROVIDER=simple
+    volumes:
+      dozzle_data:
+    ```
+
+    </CodeGroup>
+  </Step>
+
+  <Step title="Open the UI">
+    Navigate to [http://localhost:8080](http://localhost:8080). All running containers on the host are listed immediately—no further configuration required.
+  </Step>
+</Steps>
+
+<Tip>
+  If Docker Hub is blocked on your network, pull from the GitHub Container Registry instead: `ghcr.io/amir20/dozzle:latest`.
+</Tip>
+
+## Volumes explained
+
+| Mount | Purpose |
+|---|---|
+| `/var/run/docker.sock` | Required. Gives Dozzle read access to the Docker API. |
+| `/data` | Optional but recommended. Stores notification rules and other settings across restarts. Without this volume, those settings are lost when the container is recreated. |
+
+## Environment variables
+
+The table below covers the most commonly used variables. Every flag also has an equivalent environment variable — prefix the long flag name with `DOZZLE_` and uppercase it (e.g., `--enable-actions` → `DOZZLE_ENABLE_ACTIONS`).
+
+| Variable | Default | Description |
+|---|---|---|
+| `DOZZLE_ADDR` | `:8080` | `host:port` for the HTTP server. |
+| `DOZZLE_BASE` | `/` | Base path when Dozzle runs behind a reverse proxy. |
+| `DOZZLE_HOSTNAME` | _(docker hostname)_ | Display name for the local host in the UI. |
+| `DOZZLE_LEVEL` | `info` | Log verbosity. Set to `debug` for troubleshooting. |
+| `DOZZLE_ENABLE_ACTIONS` | `false` | Allow start, stop, and restart actions from the UI. See [container actions](/features/container-actions). |
+| `DOZZLE_ENABLE_SHELL` | `false` | Allow attaching to container shells from the UI. |
+| `DOZZLE_AUTH_PROVIDER` | `none` | Authentication provider. Accepts `none`, `simple`, or `forward-proxy`. See [authentication](/features/authentication). |
+| `DOZZLE_AUTH_TTL` | `session` | Lifetime of the auth token. Accepts durations such as `12h`. |
+| `DOZZLE_FILTER` | | Docker-style container filter, e.g. `label=env=prod`. |
+| `DOZZLE_REMOTE_AGENT` | | Comma-separated list of agent endpoints. See [agent mode](/deployment/agent-mode). |
+| `DOZZLE_TIMEOUT` | `10s` | Timeout for Docker API calls. |
+
+## Enabling authentication
+
+Set `DOZZLE_AUTH_PROVIDER=simple` to require a login before accessing the UI. Dozzle reads user credentials from `/data/users.yml` inside the container. Generate that file with the built-in command:
+
+```bash
+docker run --rm -it amir20/dozzle:latest generate admin \
+  --password yourpassword \
+  --email admin@example.com \
+  --name "Admin" > /path/to/data/users.yml
+```
+
+Mount the file into the running container (or include it in your Compose volume) and restart. See [authentication](/features/authentication) for the full setup including role-based access and forward-proxy providers.
+
+## Enabling container actions
+
+By default, Dozzle is read-only. To allow stopping, starting, and restarting containers from the UI, set:
+
+```bash
+DOZZLE_ENABLE_ACTIONS=true
+```
+
+See [container actions](/features/container-actions) for details on permission scoping.
+
+## Podman compatibility
+
+Dozzle works with Podman. Mount the Podman socket instead of the Docker socket:
+
+```bash
+docker run -d \
+  -v /run/user/1000/podman/podman.sock:/var/run/docker.sock \
+  -p 8080:8080 \
+  amir20/dozzle:latest
+```
+
+Adjust the socket path to match your Podman installation. The Podman REST API is compatible with the Docker API that Dozzle uses.
+
+## Monitoring multiple hosts
+
+To watch containers across several Docker hosts, run a lightweight agent on each remote host and point Dozzle at it with `DOZZLE_REMOTE_AGENT`. See [agent mode](/deployment/agent-mode) for the full setup guide.

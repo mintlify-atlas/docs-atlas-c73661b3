@@ -1,0 +1,85 @@
+{
+  "projectType": "saas",
+  "projectName": "Dozzle",
+  "projectDescription": "A lightweight, real-time web-based log viewer for Docker, Swarm, and Kubernetes containers with multi-host support, authentication, and alerting.",
+  "theme": "aspen",
+  "primaryColor": "#f8b111",
+  "lightColor": "#cd7104",
+  "darkColor": "#fcde3e",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "getting-started",
+              "configuration"
+            ]
+          },
+          {
+            "group": "Deployment",
+            "pages": [
+              "deployment/docker",
+              "deployment/swarm-mode",
+              "deployment/kubernetes",
+              "deployment/agent-mode",
+              "deployment/remote-hosts"
+            ]
+          },
+          {
+            "group": "Features",
+            "pages": [
+              "features/authentication",
+              "features/alerts-and-webhooks",
+              "features/container-actions",
+              "features/shell-access",
+              "features/sql-engine",
+              "features/container-groups",
+              "features/filters"
+            ]
+          },
+          {
+            "group": "Operations",
+            "pages": [
+              "operations/healthcheck",
+              "operations/podman",
+              "operations/dozzle-cloud",
+              "operations/faq"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Real-time log streaming via Server-Sent Events (SSE)",
+    "Multi-host monitoring via agent mode with TLS-secured gRPC",
+    "Docker Swarm mode with automatic node discovery",
+    "Kubernetes (k8s) pod log support",
+    "SQL analytics engine (DuckDB WASM) for JSON logs",
+    "File-based and forward-proxy authentication with role-based access",
+    "Alert rules with webhook, Slack, Discord, ntfy notifications",
+    "Container actions: start, stop, restart from the UI",
+    "Web-based shell access (attach/exec) to containers",
+    "Container grouping by stack, service, or custom labels",
+    "Live CPU and memory stats with sparkline visualization",
+    "Dark mode and split-screen multi-log view",
+    "Dozzle Cloud integration for centralized monitoring and AI summaries"
+  ],
+  "publicApiSurface": [
+    "GET /api/hosts/{host}/containers/{id}/logs/stream (SSE)",
+    "GET /api/events/stream (SSE — container lifecycle + stats)",
+    "POST /api/hosts/{host}/containers/{id}/actions/{action}",
+    "GET /api/hosts/{host}/containers/{id}/attach (WebSocket)",
+    "POST /api/graphql",
+    "dozzle agent (subcommand — gRPC agent on :7007)",
+    "dozzle healthcheck (subcommand)",
+    "dozzle generate (subcommand — generate users.yml)",
+    "DOZZLE_ADDR, DOZZLE_BASE, DOZZLE_MODE, DOZZLE_AUTH_PROVIDER",
+    "DOZZLE_REMOTE_AGENT, DOZZLE_REMOTE_HOST, DOZZLE_FILTER",
+    "DOZZLE_ENABLE_ACTIONS, DOZZLE_ENABLE_SHELL, DOZZLE_NAMESPACE"
+  ]
+}

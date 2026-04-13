@@ -1,0 +1,76 @@
+---
+title: "Open a container terminal from the Dozzle browser UI"
+description: "Attach to containers or exec into them directly from your browser. Shell access is disabled by default for security and supports role-based access control."
+---
+
+Dozzle's shell access feature gives you a browser-based terminal for your containers. You can either attach to a running container's process (similar to `docker attach`) or open an interactive exec session (similar to `docker exec -it`). This is useful for debugging containerized applications without needing a separate SSH client or terminal session.
+
+<Warning>
+  Shell access is **disabled by default** because it gives anyone with Dozzle UI access the ability to execute arbitrary commands inside your containers. Only enable it in trusted environments, and use role-based access control to restrict which users can open shells.
+</Warning>
+
+## Enabling shell access
+
+Set the `DOZZLE_ENABLE_SHELL` environment variable to `true`, or pass the `--enable-shell` flag:
+
+<CodeGroup>
+
+```bash cli
+docker run \
+  --volume=/var/run/docker.sock:/var/run/docker.sock \
+  -p 8080:8080 \
+  amir20/dozzle --enable-shell
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - 8080:8080
+    environment:
+      DOZZLE_ENABLE_SHELL: true
+```
+
+</CodeGroup>
+
+## Attach vs exec
+
+Dozzle exposes two shell modes accessible from the container view:
+
+- **Attach** — connects your browser terminal to the container's main process stdin/stdout. Use this to interact with a process that is already running an interactive session.
+- **Exec** — opens a new shell process (`/bin/sh` or `/bin/bash`) inside the container. This is the most common option for debugging.
+
+## Platform support
+
+Shell access works across container backends:
+
+<CardGroup cols={2}>
+  <Card title="Docker" icon="docker">
+    Full attach and exec support via the Docker socket.
+  </Card>
+  <Card title="Kubernetes" icon="dharmachakra">
+    Exec support for pods via the Kubernetes API.
+  </Card>
+</CardGroup>
+
+## Restricting access with roles
+
+When you use [file-based authentication](/features/authentication), assign the `shell` role to control which users can open terminals. Users without this role will not see the shell option in the UI.
+
+```yaml
+users:
+  admin:
+    name: Admin
+    password: $2a$11$...
+    roles:        # empty — gets all roles including shell
+
+  viewer:
+    name: Viewer
+    password: $2a$11$...
+    roles: download  # can only download logs, cannot open shells
+```
+
+See [role-based access](/features/authentication) for the full list of available roles.

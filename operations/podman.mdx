@@ -1,0 +1,85 @@
+---
+title: Run Dozzle with Podman containers and fix socket errors
+description: Mount the Podman socket to use Dozzle with Podman containers. Create the missing engine-id file to fix the common host not found error on Podman systems.
+---
+
+Dozzle works with Podman, but there are a few differences between Podman and Docker that require extra setup. The most common issue is that Podman does not create an `engine-id` file the way Docker does, which causes a "host not found" error in Dozzle.
+
+## Set up Dozzle with Podman
+
+<Steps>
+  <Step title="Enable the Podman remote socket">
+    Dozzle connects to Podman through its socket. Verify that the remote socket is enabled by running:
+
+    ```bash
+    podman info | grep -A2 remoteSocket
+    ```
+
+    You should see a `path` entry pointing to an active socket file (e.g. `/run/user/1000/podman/podman.sock`). If `enabled` shows `false`, start the Podman socket service:
+
+    ```bash
+    systemctl --user enable --now podman.socket
+    ```
+  </Step>
+
+  <Step title="Create the engine-id file">
+    Podman does not create `/var/lib/docker/engine-id` automatically. Without this file, Dozzle cannot identify the host and logs the "host not found" error. Create the file manually:
+
+    ```bash
+    mkdir -p /var/lib/docker
+    uuidgen > /var/lib/docker/engine-id
+    ```
+
+    Verify the file contains a UUID:
+
+    ```bash
+    cat /var/lib/docker/engine-id
+    ```
+
+    <Warning>
+      Adjust folder and file permissions as needed for your setup. The file does not contain sensitive information, but you may want to restrict access depending on your security requirements.
+    </Warning>
+  </Step>
+
+  <Step title="Run Dozzle with the Podman socket">
+    Mount the Podman socket in place of the Docker socket when starting Dozzle:
+
+    ```bash
+    podman run --volume=/run/user/1000/podman/podman.sock:/var/run/docker.sock -p 8080:8080 amir20/dozzle:latest
+    ```
+
+    Replace `/run/user/1000/podman/podman.sock` with the path reported by `podman info`.
+  </Step>
+
+  <Step title="Clean up any existing Dozzle deployment (if needed)">
+    If you previously ran Dozzle under Podman without the `engine-id` file, stop the container and remove its associated data and volumes before redeploying. Stale state can prevent the fix from taking effect.
+  </Step>
+</Steps>
+
+## Create engine-id with Ansible
+
+If you manage your infrastructure with Ansible, you can automate the `engine-id` file creation with these tasks:
+
+```yaml
+- name: Create /var/lib/docker
+  ansible.builtin.file:
+    path: /var/lib/docker
+    state: directory
+    mode: "755"
+
+- name: Create engine-id and derive UUID from hostname
+  ansible.builtin.lineinfile:
+    path: /var/lib/docker/engine-id
+    line: "{{ hostname | to_uuid }}"
+    create: true
+    mode: "0644"
+    insertafter: "EOF"
+```
+
+<Note>
+Depending on your playbook's `become_user` or `remote_user` settings, you may need to set individual `become` and `become_user` parameters on these tasks to ensure the files are created with the correct ownership.
+</Note>
+
+## Docker users seeing "host not found"
+
+If you are running Docker (not Podman) and see the same error, check that `/var/lib/docker/engine-id` exists, is readable, and contains a valid UUID. VMs restored from a backup sometimes share the same `engine-id`, which causes duplicate-host conflicts. In that case, delete the file and let the Docker daemon regenerate it on next start.

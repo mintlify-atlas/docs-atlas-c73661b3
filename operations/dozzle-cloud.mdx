@@ -1,0 +1,63 @@
+---
+title: Centralize log monitoring across instances with Dozzle Cloud
+description: Link your self-hosted Dozzle to Dozzle Cloud for AI log summaries, pattern clustering, multi-instance dashboards, and smart alerting across all your containers.
+---
+
+[Dozzle Cloud](https://cloud.dozzle.dev) is a companion service that extends your self-hosted Dozzle instances with centralized monitoring, smart alerting, and log intelligence. Dozzle itself remains fully open source and self-hosted — Dozzle Cloud adds a managed layer on top for teams that need deeper visibility across their infrastructure.
+
+Container logs are noisy. You could wire up custom webhooks and build your own alerting pipeline, but then you are maintaining alert logic, deduplication, summarization, and delivery infrastructure yourself. Dozzle Cloud handles all of that out of the box, and adds capabilities that webhooks cannot provide — like AI-powered summaries, two-way chat with your containers, and proactive daily digests.
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Log summaries" icon="sparkles">
+    Dozzle Cloud automatically batches related container events into concise, AI-powered summaries. Each summary includes severity levels, source container info, and direct links back to your Dozzle instance.
+  </Card>
+  <Card title="Pattern clustering" icon="layers">
+    Instead of showing the same error 50 times, Dozzle Cloud groups similar errors and displays frequency counts — making it easy to spot recurring issues across containers without the noise.
+  </Card>
+  <Card title="AI agent" icon="bot">
+    Ask questions about container health, search historical logs, and get context on what went wrong — all from a chat interface in Telegram or Discord. On Pro and Team plans, the agent can also restart, start, or stop containers directly from the conversation.
+  </Card>
+  <Card title="Daily digests" icon="calendar">
+    Webhooks are reactive. Daily digests give you a proactive summary of what is happening across your infrastructure: top error patterns, event counts, and overall health — delivered to your inbox at a time you choose.
+  </Card>
+  <Card title="Smart alert distribution" icon="bell">
+    Receive notifications through Telegram, Discord, email, Slack, ntfy, webhooks, or browser push. Enable or disable channels independently, scope them to specific Dozzle instances, and configure as many as you need.
+  </Card>
+  <Card title="Notification muting" icon="bell-off">
+    When you know things are broken and you are working on it, mute notifications for an hour, eight hours, until tomorrow, or until next week — so you can focus without the noise.
+  </Card>
+  <Card title="Multi-instance dashboard" icon="layout-dashboard">
+    Monitor all your Dozzle servers from a single dashboard. Each instance connects with an API key — no additional agents required. See which instances are online, browse containers, and stream logs in real time.
+  </Card>
+  <Card title="Searchable event history" icon="search">
+    Search across all logged events with full-text search. Filter by container, severity, or keyword. Retention is configurable from 24 hours to 30 days depending on your plan.
+  </Card>
+</CardGroup>
+
+## Connect to Dozzle Cloud
+
+<Steps>
+  <Step title="Open Dozzle and click the cloud icon">
+    In your local Dozzle instance, click the **cloud** icon in the top navigation bar.
+  </Step>
+  <Step title="Link your instance">
+    Click **Link instance**. You will be redirected to Dozzle Cloud to authenticate and confirm the connection.
+  </Step>
+  <Step title="Configure alerts">
+    Once your instance is linked, configure alert subscriptions in Dozzle to start receiving notifications through your chosen channels.
+
+    See [Alerts and webhooks](/features/alerts-and-webhooks) for full instructions on setting up alert rules and notification destinations.
+  </Step>
+</Steps>
+
+## Security
+
+- API keys are hashed with BLAKE2b and support expiration dates.
+- Authentication uses GitHub and Google OAuth.
+- Your logs remain your own — Dozzle Cloud does not retain raw log content beyond your configured retention window.
+
+## Pricing
+
+Dozzle Cloud offers a free tier with 500 events per month — no credit card required. Visit [cloud.dozzle.dev](https://cloud.dozzle.dev) for plan details and pricing.

@@ -1,0 +1,76 @@
+---
+title: "Filter which containers Dozzle monitors and displays"
+description: "Use DOZZLE_FILTER to restrict what Dozzle sees. Layer global, agent, and per-user filters for fine-grained access control across your Docker environment."
+---
+
+Dozzle supports container filtering using the same syntax as Docker's [`--filter`](https://docs.docker.com/reference/cli/docker/container/ls/#filter) flag. Filters are passed directly to the Docker API, so Dozzle only sees containers that match your criteria — the same way `docker ps --filter` works.
+
+## Setting a global filter
+
+Use the `--filter` flag or the `DOZZLE_FILTER` environment variable to restrict which containers Dozzle can see:
+
+<CodeGroup>
+
+```bash cli
+docker run \
+  --volume=/var/run/docker.sock:/var/run/docker.sock \
+  -p 8080:8080 \
+  amir20/dozzle --filter label=color
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - 8080:8080
+    environment:
+      DOZZLE_FILTER: label=color
+```
+
+</CodeGroup>
+
+Common filter keys are `name` and `label`:
+
+| Example                         | Effect                                              |
+| ------------------------------- | --------------------------------------------------- |
+| `label=color`                   | Show only containers that have the `color` label    |
+| `label=env=production`          | Show only containers where `env=production`         |
+| `name=api`                      | Show only containers whose name contains `api`      |
+
+## Filter layers
+
+Dozzle supports three independent filter layers that combine to restrict what each user sees:
+
+1. **UI filters** — set with `--filter` on the Dozzle instance. Applied to all users and agents that do not have their own filters.
+2. **Agent filters** — set per agent when running in [agent mode](/deployment/agent-mode). Restricts what each agent exposes to the Dozzle server.
+3. **User filters** — set per user in `users.yml`. Determines which containers each authenticated user can see. If not set, the UI filter applies.
+
+<Warning>
+  Multiple filter layers are **combined with AND logic**. If the UI filter is `label=color` and the agent filter is `label=type`, Dozzle will only show containers that have **both** the `color` and `type` labels.
+</Warning>
+
+## Per-user filters
+
+When using [file-based authentication](/features/authentication), add a `filter` field to each user entry in `users.yml` to restrict their view to specific containers:
+
+```yaml
+users:
+  admin:
+    name: Admin
+    password: $2a$11$...
+    filter:                        # no filter — uses UI filter
+
+  guest:
+    name: Guest
+    password: $2a$11$...
+    filter: "label=com.example.app"  # sees only labelled containers
+```
+
+For full details, see [per-user filters](/features/authentication).
+
+## Per-agent filters
+
+When running Dozzle agents on remote hosts, you can set a filter at the agent level to limit which containers that agent exposes. For details, see [agent mode](/deployment/agent-mode).

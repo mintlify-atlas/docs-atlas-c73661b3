@@ -1,0 +1,117 @@
+---
+title: "Get started with Dozzle: install and run in minutes"
+description: "Install Dozzle with a single docker run command, mount the Docker socket, and start viewing live container logs immediately. No configuration required."
+---
+
+Dozzle is a small container image (7 MB compressed) that you can run alongside your existing containers. The only requirement is access to the Docker socket. This guide walks you through the two most common setup methods and gives you a first look at the UI.
+
+<Tip>
+  If Docker Hub is blocked in your network, pull the image from the GitHub Container Registry instead: `ghcr.io/amir20/dozzle:latest`.
+</Tip>
+
+## Run Dozzle
+
+<Steps>
+  <Step title="Pull the image">
+    Pull the latest Dozzle image from Docker Hub:
+
+    ```bash
+    docker pull amir20/dozzle:latest
+    ```
+  </Step>
+
+  <Step title="Start the container">
+    Choose your preferred method. Both options mount the Docker socket so Dozzle can read your container logs, and expose Dozzle on port 8080.
+
+    <CodeGroup>
+
+    ```bash Docker CLI
+    docker run -d \
+      -v /var/run/docker.sock:/var/run/docker.sock \
+      -v dozzle_data:/data \
+      -p 8080:8080 \
+      amir20/dozzle:latest
+    ```
+
+    ```yaml docker-compose.yml
+    # Run with: docker compose up -d
+    services:
+      dozzle:
+        image: amir20/dozzle:latest
+        volumes:
+          - /var/run/docker.sock:/var/run/docker.sock
+          - dozzle_data:/data
+        ports:
+          - 8080:8080
+        environment:
+          # Uncomment to enable container actions (stop, start, restart)
+          # - DOZZLE_ENABLE_ACTIONS=true
+          #
+          # Uncomment to allow access to container shells
+          # - DOZZLE_ENABLE_SHELL=true
+          #
+          # Uncomment to enable simple file-based authentication
+          # - DOZZLE_AUTH_PROVIDER=simple
+
+    volumes:
+      dozzle_data:
+    ```
+
+    </CodeGroup>
+
+    <Note>
+      The `/data` volume mount persists your notification settings and other configuration across container restarts. Without it, any settings you configure in the UI are lost when the container is recreated.
+    </Note>
+  </Step>
+
+  <Step title="Open the UI">
+    Navigate to [http://localhost:8080](http://localhost:8080) in your browser. Your running containers appear in the left sidebar immediately.
+
+    Click any container name to open its live log stream. Logs from that container start appearing in real time as they are produced.
+  </Step>
+</Steps>
+
+## Explore the UI
+
+Once Dozzle is running, here is what you can do in the interface:
+
+- **Search containers** — use the fuzzy search in the sidebar to filter by container name.
+- **Search within logs** — use the search bar above the log stream to filter by keyword or regex.
+- **Split screen** — pin multiple containers to view their logs side by side.
+- **Live stats** — click the **Stats** tab on any container to see real-time CPU and memory usage.
+- **Dark mode** — toggle the theme using the icon in the top-right corner.
+
+## What the `/data` volume stores
+
+Dozzle writes the following to `/data` inside the container:
+
+- Notification rules and alert destinations
+- Simple auth user data (`users.yml`)
+- Other persistent settings
+
+Mount a named volume or a host path to keep this data between container restarts.
+
+## Next steps
+
+Once Dozzle is running on a single host, explore these topics to go further:
+
+<CardGroup cols={2}>
+  <Card title="Configuration reference" icon="sliders" href="/configuration">
+    All environment variables, CLI flags, and subcommands.
+  </Card>
+  <Card title="Authentication" icon="lock" href="/features/authentication">
+    Protect Dozzle with file-based or forward-proxy authentication.
+  </Card>
+  <Card title="Docker Swarm" icon="diagram-project" href="/deployment/swarm-mode">
+    Deploy Dozzle as a global service across every Swarm node.
+  </Card>
+  <Card title="Agent mode" icon="network-wired" href="/deployment/agent-mode">
+    Connect remote Docker hosts to a single Dozzle instance over TLS.
+  </Card>
+  <Card title="Kubernetes" icon="dharmachakra" href="/deployment/kubernetes">
+    Monitor pod logs across namespaces with RBAC-scoped access.
+  </Card>
+  <Card title="Container actions" icon="play" href="/features/container-actions">
+    Start, stop, and restart containers directly from the Dozzle UI.
+  </Card>
+</CardGroup>

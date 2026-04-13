@@ -1,0 +1,60 @@
+---
+title: "Start, stop, and restart Docker containers from Dozzle"
+description: "Enable container actions in Dozzle to start, stop, and restart Docker containers from the UI. Disabled by default; supports role-based access control."
+---
+
+Container actions let you start, stop, and restart Docker containers directly from the Dozzle interface, without leaving your log view. You access them from the dropdown menu next to the container stats panel.
+
+<Warning>
+  Container actions are **disabled by default**. Enabling them gives anyone with access to the Dozzle UI the ability to stop and restart your containers. Use role-based access control to limit who can perform these operations.
+</Warning>
+
+<Note>
+  Container actions are only available for Docker containers. Kubernetes and other orchestration platforms are not supported.
+</Note>
+
+## Enabling container actions
+
+Set the `DOZZLE_ENABLE_ACTIONS` environment variable to `true`, or pass the `--enable-actions` flag:
+
+<CodeGroup>
+
+```bash cli
+docker run \
+  --volume=/var/run/docker.sock:/var/run/docker.sock \
+  -p 8080:8080 \
+  amir20/dozzle --enable-actions
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - 8080:8080
+    environment:
+      DOZZLE_ENABLE_ACTIONS: true
+```
+
+</CodeGroup>
+
+## Restricting access with roles
+
+When you use [file-based authentication](/features/authentication), you can limit which users can perform container actions by assigning the `actions` role. Users without this role will not see the action controls.
+
+```yaml
+users:
+  admin:
+    name: Admin
+    password: $2a$11$...
+    roles:           # empty — gets all roles including actions
+
+  viewer:
+    name: Viewer
+    password: $2a$11$...
+    roles: download  # can only download logs, cannot start/stop containers
+```
+
+See [role-based access](/features/authentication) for the full list of available roles.

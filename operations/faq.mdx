@@ -1,0 +1,156 @@
+---
+title: "Troubleshooting Dozzle: common problems and solutions"
+description: "Fix common Dozzle problems: slow or missing logs behind a reverse proxy, duplicate host errors, memory metrics not showing, and Swarm load balancer issues."
+---
+
+Common questions and solutions for Dozzle deployments.
+
+<AccordionGroup>
+  <Accordion title="Logs are slow or never load. What do I do?">
+    Dozzle uses Server-Sent Events (SSE) to stream logs — a long-lived HTTP connection that must not be buffered. If a reverse proxy buffers the connection, Dozzle never receives data and appears to hang.
+
+    Since version `1.23.0`, Dozzle sends the `X-Accel-Buffering: no` header to signal proxies to stop buffering. Some proxies ignore this header, so you may need to disable buffering explicitly.
+
+    **Disabling buffering in nginx**
+
+    Apply `proxy_buffering off` to the `/api` location block:
+
+    ```nginx
+    server {
+        ...
+
+        location / {
+            proxy_pass http://<dozzle.container.ip.address>:8080;
+        }
+
+        location /api {
+            proxy_pass  http://<dozzle.container.ip.address>:8080;
+
+            proxy_buffering  off;
+            proxy_cache      off;
+        }
+    }
+    ```
+
+    **Disabling compression in Traefik**
+
+    If you use Traefik's compress middleware, it can interfere with SSE streams. Exclude `text/event-stream` from compression:
+
+    ```yaml
+    http:
+      middlewares:
+        middlewares-compress:
+          compress:
+            excludedContentTypes:
+              - text/event-stream
+    ```
+
+    Without this exclusion, containers such as Dozzle itself, Homepage, Glances, and Filebrowser may stop showing logs when accessed through Traefik, while they work fine when accessed directly.
+  </Accordion>
+
+  <Accordion title="How do I link directly to a container by name?">
+    Dozzle has a special `/show` route that searches containers by name and redirects to the correct container page. If you have a container named `foo.bar` with ID `abc123`, send users to:
+
+    ```
+    /show?name=foo.bar
+    ```
+
+    Dozzle looks up the container and forwards to `/container/abc123` automatically. This is useful when you know the container name but not its ID.
+  </Accordion>
+
+  <Accordion title="Memory consumption doesn't show up. How do I fix it?">
+    This is an issue specific to ARM devices. Dozzle reads memory usage from the Docker API. If the Docker API is not returning memory data, you will see blank memory metrics.
+
+    Verify the issue by running `docker info`. If you see these warnings, cgroup memory support is disabled:
+
+    ```
+    WARNING: No memory limit support
+    WARNING: No swap limit support
+    ```
+
+    To enable cgroup memory support, add the following to your `/boot/cmdline.txt` file and reboot:
+
+    ```
+    cgroup_enable=cpuset cgroup_enable=memory cgroup_memory=1
+    ```
+  </Accordion>
+
+  <Accordion title="I am seeing a duplicate hosts error. How do I fix it?">
+    If you see a warning like the following in your logs, two hosts share the same host ID:
+
+    ```
+    time="2024-07-10T13:35:53Z" level=warning msg="duplicate host ID: *********, Endpoint: 1.1.1.1:7007 found, skipping"
+    ```
+
+    Dozzle uses the system ID from `docker system info` (or the Swarm node ID in Swarm mode) to identify each host. VMs restored from backups can end up with the same ID.
+
+    To fix it, remove the `engine-id` file on the duplicate host and restart the Docker daemon:
+
+    ```bash
+    rm /var/lib/docker/engine-id
+    ```
+
+    Docker regenerates a fresh unique ID on next start.
+  </Accordion>
+
+  <Accordion title="I am seeing a host not found error. How do I fix it?">
+    This error most commonly occurs with Podman, which does not create an `engine-id` file the way Docker does. Without this file, Dozzle cannot identify the host.
+
+    To resolve it:
+
+    1. Create the directory: `mkdir -p /var/lib/docker`
+    2. Install `uuidgen` if it is not already available
+    3. Generate and write a UUID: `uuidgen > /var/lib/docker/engine-id`
+    4. Verify the file: `cat /var/lib/docker/engine-id`
+
+    If you previously ran Dozzle without the file, stop the container, remove its data and volumes, then redeploy.
+
+    For Docker users seeing this error, check that `/var/lib/docker/engine-id` exists and is readable. See the [Podman guide](/operations/podman) for Ansible automation of this setup.
+  </Accordion>
+
+  <Accordion title="Why am I only seeing running containers? How do I see stopped containers?">
+    By default, Dozzle only shows running containers to keep the UI uncluttered. To see stopped containers, enable **Show stopped containers** in Dozzle's settings panel.
+  </Accordion>
+
+  <Accordion title="Can I sync settings across multiple Dozzle instances?">
+    In single-user mode, Dozzle stores settings in your browser's local storage — settings are local to each browser. To sync settings across instances, you need multi-user mode.
+
+    In multi-user mode, Dozzle stores settings on disk in the `/data` directory, keyed to each user's username. Settings are then consistent across any browser the user logs in from. See the [authentication guide](/features/authentication) to enable multi-user mode.
+  </Accordion>
+
+  <Accordion title="Why doesn't Dozzle support Slack, Discord, Telegram, or email notifications directly?">
+    Dozzle uses webhooks with customizable payload templates rather than bundling provider-specific integrations. This lets you send alerts to any service that accepts HTTP requests — Slack, Discord, Telegram, ntfy, PagerDuty, Opsgenie, or your own tools — without waiting for Dozzle to add explicit support.
+
+    The reasons for this approach:
+
+    - **Universality.** Webhooks work with virtually every notification platform. Provider-specific integrations would cover only a fraction of what users need.
+    - **Maintenance.** Each provider brings its own API quirks, authentication flows, rate limits, and breaking changes — outside the scope of a log viewer.
+    - **Simplicity.** Keeping the notification layer generic keeps the codebase small and the project sustainable.
+
+    If you need richer provider integrations — such as web push notifications or ntfy action buttons — [Dozzle Cloud](/operations/dozzle-cloud) is designed for that.
+
+    For setting up webhooks, see [Alerts and webhooks](/features/alerts-and-webhooks), which includes built-in payload templates for Slack, Discord, and ntfy.
+  </Accordion>
+
+  <Accordion title="My Dozzle instances are timing out in Swarm mode or I'm not seeing all Swarm nodes behind a load balancer.">
+    In Swarm mode, Dozzle instances communicate with each other over the overlay network. If your Dozzle service shares an overlay network with a load balancer, traffic between Dozzle nodes may be routed inconsistently.
+
+    Create a dedicated overlay network for Dozzle and attach only the Dozzle service to it:
+
+    ```yaml
+    services:
+      logs:
+        ...
+        networks: [traefik, dozzle]
+        ...
+
+    networks:
+      dozzle:
+        driver: overlay
+      traefik:
+        external: true
+    ```
+
+    The `traefik` network handles load balancer service discovery. The `dozzle` overlay network is used exclusively for Dozzle node-to-node communication, keeping it isolated from load balancer routing.
+  </Accordion>
+</AccordionGroup>

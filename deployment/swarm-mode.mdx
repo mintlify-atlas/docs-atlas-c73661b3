@@ -1,0 +1,126 @@
+---
+title: Run Dozzle as a global service in Docker Swarm mode
+description: Deploy Dozzle as a global Swarm service. Instances form an encrypted mTLS mesh automatically so you get a unified log view across all your Swarm nodes.
+---
+
+Dozzle has native Docker Swarm support starting from version 8. When you set `DOZZLE_MODE=swarm`, each Dozzle instance automatically discovers the other nodes in the swarm and forms a secure mesh network. You get a single unified UI that shows logs and merged stats from every node — without manually configuring remote hosts.
+
+## How it works
+
+Dozzle does not use the Docker Swarm API internally (it has [known limitations](https://github.com/moby/moby/issues/33183)). Instead, each node runs its own Dozzle instance that communicates with the others over a private [mTLS](https://www.cloudflare.com/learning/access-management/what-is-mutual-tls) connection on an overlay network. A self-signed certificate is generated at startup and shared automatically among the instances — all traffic between nodes is encrypted.
+
+Dozzle understands Docker stacks, services, and custom container groups. It uses the following labels for grouping:
+
+- `com.docker.stack.namespace` — Docker stack name
+- `com.docker.compose.project` — Compose project name
+- `com.docker.swarm.service.name` — Swarm service name
+
+## Deploy Dozzle in swarm mode
+
+Use `mode: global` in your stack file so that Docker deploys exactly one Dozzle replica on every swarm node. All instances must share the same overlay network so that they can discover and communicate with each other.
+
+```yaml
+# Deploy with: docker stack deploy -c dozzle-stack.yml dozzle
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    environment:
+      - DOZZLE_MODE=swarm
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - 8080:8080
+    networks:
+      - dozzle
+    deploy:
+      mode: global
+networks:
+  dozzle:
+    driver: overlay
+```
+
+Deploy the stack:
+
+```bash
+docker stack deploy -c dozzle-stack.yml dozzle
+```
+
+Once deployed, open port 8080 on any swarm node. The UI shows logs and stats for containers across all nodes.
+
+<Warning>
+  Socket-proxy cannot be used in Docker Swarm mode. This is a Docker limitation, not a Dozzle one. In Swarm mode, services can only route traffic to other services, but Dozzle requires direct connections to individual proxy instances — which Docker Swarm does not support.
+</Warning>
+
+## Set up simple authentication in swarm mode
+
+Store the `users.yml` credentials file in a Docker secret so it is distributed securely to every node without embedding it in the image or an insecure bind mount.
+
+```yaml
+# Deploy with: docker stack deploy -c dozzle-stack.yml dozzle
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    environment:
+      - DOZZLE_MODE=swarm
+      - DOZZLE_AUTH_PROVIDER=simple
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    secrets:
+      - source: users
+        target: /data/users.yml
+    ports:
+      - "8080:8080"
+    networks:
+      - dozzle
+    deploy:
+      mode: global
+
+networks:
+  dozzle:
+    driver: overlay
+
+secrets:
+  users:
+    file: users.yml
+```
+
+The `users.yml` file uses the same format as [simple authentication](/features/authentication). Generate it with:
+
+```bash
+docker run --rm -it amir20/dozzle:latest generate admin \
+  --password yourpassword \
+  --email admin@example.com \
+  --name "Admin" > users.yml
+```
+
+## Add standalone agents to a swarm deployment
+
+From version v8.8.x, you can attach standalone [agents](/deployment/agent-mode) to a swarm deployment. This is useful when you need to include Docker hosts that are not swarm nodes — for example, a remote staging server.
+
+Add `DOZZLE_REMOTE_AGENT` to the swarm service environment the same way you would for a standalone Dozzle instance:
+
+```yaml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    environment:
+      - DOZZLE_MODE=swarm
+      - DOZZLE_REMOTE_AGENT=agent:7007
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - 8080:8080
+    networks:
+      - dozzle
+    deploy:
+      mode: global
+networks:
+  dozzle:
+    driver: overlay
+```
+
+<Note>
+  Remote agents are supported in swarm mode, but remote connections (such as socket proxy via `DOZZLE_REMOTE_HOST`) are not. Use agents for external hosts.
+</Note>
+
+The remote agent appears alongside the swarm nodes in the Dozzle UI with its own host card.

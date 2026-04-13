@@ -1,97 +1,112 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "Dozzle: Real-time Docker and Kubernetes log viewer"
+description: "Dozzle is a lightweight web app that streams Docker, Swarm, and Kubernetes logs in real time — no storage, no setup, just live visibility."
 ---
 
-## Setting up
+Dozzle is a lightweight, web-based application for monitoring container logs in real time. It connects directly to Docker, Docker Swarm, or Kubernetes and streams logs to your browser — no log aggregation, no database, no indexing required. Install it in seconds with a single `docker run` command.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Get started" icon="rocket" href="/getting-started">
+    Run Dozzle in under a minute with Docker CLI or Docker Compose.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Configuration reference" icon="sliders" href="/configuration">
+    All environment variables and CLI flags for customizing Dozzle.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Agent mode" icon="network-wired" href="/deployment/agent-mode">
+    Monitor multiple Docker hosts securely over TLS with Dozzle agents.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Authentication" icon="lock" href="/features/authentication">
+    Set up file-based or forward-proxy auth with role-based access control.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## Why Dozzle?
 
-Everything you need to create world-class documentation.
+Dozzle is purpose-built for developers and operators who need to watch container logs without the overhead of a full logging stack. It streams logs directly from the Docker socket using Server-Sent Events, so what you see in your browser is exactly what your containers are producing — in real time.
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={3}>
+  <Card title="Real-time streaming" icon="bolt">
+    Logs appear instantly via SSE — no polling, no delays.
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Zero storage" icon="database">
+    No log files written. Dozzle reads directly from Docker.
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Multi-host support" icon="server">
+    Monitor dozens of hosts via agents or Swarm mode.
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
+  <Card title="SQL analytics" icon="magnifying-glass-chart">
+    Query JSON logs with DuckDB SQL, right in your browser.
   </Card>
-</Columns>
+  <Card title="Smart alerts" icon="bell">
+    Send alerts to Slack, Discord, ntfy, or custom webhooks.
+  </Card>
+  <Card title="Kubernetes ready" icon="dharmachakra">
+    View pod logs from any namespace across your cluster.
+  </Card>
+</CardGroup>
 
-## Need inspiration?
+## Deploy in any environment
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<CardGroup cols={2}>
+  <Card title="Docker (standalone)" icon="docker" href="/deployment/docker">
+    Single-host Docker monitoring with Docker CLI or Compose.
+  </Card>
+  <Card title="Docker Swarm" icon="diagram-project" href="/deployment/swarm-mode">
+    Deploy as a global service across every Swarm node.
+  </Card>
+  <Card title="Kubernetes" icon="dharmachakra" href="/deployment/kubernetes">
+    Monitor pod logs with RBAC-scoped access across namespaces.
+  </Card>
+  <Card title="Remote agents" icon="satellite-dish" href="/deployment/agent-mode">
+    Connect remote Docker hosts without exposing the Docker socket.
+  </Card>
+</CardGroup>
+
+## Explore features
+
+<CardGroup cols={2}>
+  <Card title="Alerts & webhooks" icon="bell" href="/features/alerts-and-webhooks">
+    Get notified when logs match patterns — send to Slack, Discord, or custom endpoints.
+  </Card>
+  <Card title="Container actions" icon="play" href="/features/container-actions">
+    Start, stop, and restart containers directly from the Dozzle UI.
+  </Card>
+  <Card title="Shell access" icon="terminal" href="/features/shell-access">
+    Attach to containers or exec commands from your browser.
+  </Card>
+  <Card title="SQL engine" icon="database" href="/features/sql-engine">
+    Run DuckDB SQL queries against your JSON-structured logs.
+  </Card>
+  <Card title="Container groups" icon="layer-group" href="/features/container-groups">
+    Organize containers by stack, service, or custom labels.
+  </Card>
+  <Card title="Dozzle Cloud" icon="cloud" href="/operations/dozzle-cloud">
+    Centralized monitoring, AI summaries, and smart alerting across all your instances.
+  </Card>
+</CardGroup>
+
+## Getting started
+
+<Steps>
+  <Step title="Pull the Dozzle image">
+    ```bash
+    docker pull amir20/dozzle:latest
+    ```
+  </Step>
+  <Step title="Run Dozzle">
+    Mount the Docker socket and expose port 8080:
+    ```bash
+    docker run -d \
+      -v /var/run/docker.sock:/var/run/docker.sock \
+      -p 8080:8080 \
+      amir20/dozzle:latest
+    ```
+  </Step>
+  <Step title="Open the UI">
+    Navigate to [http://localhost:8080](http://localhost:8080) in your browser. Your running containers will appear immediately.
+  </Step>
+</Steps>
+
+<Tip>
+  For persistent notification settings and data storage, mount a volume to `/data` inside the container. See [Getting Started](/getting-started) for a full Docker Compose example.
+</Tip>

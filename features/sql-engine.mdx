@@ -1,0 +1,80 @@
+---
+title: "Query JSON container logs with the Dozzle SQL engine"
+description: "Run DuckDB SQL queries against your JSON container logs directly in the browser. Filter, group, and aggregate log data — your logs never leave your machine."
+---
+
+The SQL engine lets you run SQL queries against your container logs without leaving the browser. It uses [DuckDB](https://duckdb.org/) compiled to WebAssembly, so your log data never leaves your machine — all query execution happens locally.
+
+<Note>
+  The SQL engine only works with **JSON-formatted logs**. Plain text log lines cannot be queried.
+</Note>
+
+## Opening the SQL engine
+
+You can open the SQL engine in two ways:
+
+- Navigate to a container's log view, open the **SQL Analytics** dropdown, and select it
+- Press `Ctrl+Shift+F` (or `Cmd+Shift+F` on macOS) from any container log view
+
+When you first open the SQL engine, DuckDB WASM is downloaded and initialized in the browser. This may take a moment on slower connections.
+
+## How it works
+
+Once initialized, Dozzle reads your currently loaded JSON logs and creates a virtual DuckDB table using a query similar to:
+
+```sql
+CREATE TABLE logs AS SELECT unnest(m) FROM 'logs.json'
+```
+
+This unnests each JSON log entry into its own row. You can then query the `logs` table using standard SQL.
+
+## Example queries
+
+### Count all log entries
+
+```sql
+SELECT COUNT(*) FROM logs
+```
+
+### Filter by log level
+
+```sql
+SELECT * FROM logs WHERE level = 'error'
+```
+
+### Group logs by level
+
+```sql
+SELECT level, COUNT(*) FROM logs GROUP BY level
+```
+
+### Query nested JSON fields
+
+JSON log fields are accessible using dot notation:
+
+```sql
+SELECT message.path, message.status, message.duration
+FROM logs
+WHERE message.status >= 400
+ORDER BY message.duration DESC
+```
+
+### Aggregate errors by time window
+
+```sql
+SELECT
+  date_trunc('minute', timestamp) AS minute,
+  COUNT(*) AS error_count
+FROM logs
+WHERE level = 'error'
+GROUP BY minute
+ORDER BY minute DESC
+```
+
+## Limitations
+
+| Limitation                | Detail                                                                 |
+| ------------------------- | ---------------------------------------------------------------------- |
+| JSON logs only            | Plain text log lines are not loaded into the DuckDB table              |
+| Browser-only execution    | Queries cannot access external databases or remote resources           |
+| 4 GB memory limit         | WebAssembly imposes a 4 GB maximum; refresh the page to free memory    |

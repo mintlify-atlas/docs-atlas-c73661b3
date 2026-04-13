@@ -1,0 +1,94 @@
+---
+title: "What is Dozzle? Live container log viewer for Docker"
+description: "Dozzle streams Docker, Swarm, and Kubernetes container logs to your browser in real time. No storage, no setup — just live visibility into your containers."
+---
+
+Dozzle is an open-source, web-based log viewer designed to simplify monitoring and debugging containerized applications. It connects directly to the Docker socket and streams logs to your browser using Server-Sent Events (SSE) — with no log files written, no database, and no indexing required. You can have it running in seconds with a single `docker run` command.
+
+## Key features
+
+<CardGroup cols={3}>
+  <Card title="Real-time log streaming" icon="bolt">
+    Logs appear instantly via SSE. No polling, no delays — what your containers produce is what you see.
+  </Card>
+  <Card title="Zero storage footprint" icon="database">
+    Dozzle reads directly from Docker. It never writes log files, keeping your disk usage at zero.
+  </Card>
+  <Card title="Fuzzy and regex search" icon="magnifying-glass">
+    Find what you need fast with intelligent fuzzy container search and per-stream regex filtering.
+  </Card>
+  <Card title="SQL log queries" icon="magnifying-glass-chart">
+    Run DuckDB SQL queries against structured JSON logs directly in your browser.
+  </Card>
+  <Card title="Live container stats" icon="chart-line">
+    Monitor CPU, memory, and network usage with live metrics and historical bar chart visualizations.
+  </Card>
+  <Card title="Multi-host support" icon="server">
+    Monitor containers across multiple Docker hosts simultaneously using a distributed agent architecture.
+  </Card>
+  <Card title="Split-screen view" icon="table-columns">
+    View logs from multiple containers side by side in a single browser window.
+  </Card>
+  <Card title="Smart alerts" icon="bell">
+    Send notifications to Slack, Discord, ntfy, or custom webhooks when logs match a pattern.
+  </Card>
+  <Card title="Dark mode" icon="moon">
+    A comfortable dark theme is included alongside the default light mode.
+  </Card>
+</CardGroup>
+
+## Supported platforms
+
+Dozzle works across the three main container runtimes and orchestrators:
+
+- **Docker (standalone)** — the most common deployment. Mount the Docker socket and expose port 8080.
+- **Docker Swarm** — deploy Dozzle as a global service across every Swarm node using `DOZZLE_MODE=swarm`.
+- **Kubernetes** — monitor pod logs across namespaces with RBAC-scoped access using `DOZZLE_MODE=k8s`.
+
+Dozzle also supports [Podman](https://podman.io/) and [Colima](https://github.com/abiosoft/colima) by pointing it at their compatible Unix sockets.
+
+## How it works
+
+Dozzle uses Docker's streaming log API and forwards each log line to your browser over a persistent SSE connection. There is no intermediary storage layer.
+
+```
+Browser  ←── SSE ──  Dozzle  ←── Docker API ──  Container logs
+```
+
+When you open a container in the UI, Dozzle opens a streaming connection to the Docker daemon via `/var/run/docker.sock`. Log lines are read, parsed (plain text, JSON, or multi-line grouped), and pushed to the browser in real time. The frontend — built with Vue 3 — renders each entry with the correct component and applies any active search filters client-side.
+
+<Note>
+  Dozzle is designed for **live log viewing**, not log aggregation or long-term search. For full-text search over historical logs, consider tools like [Loggly](https://www.loggly.com), [Papertrail](https://papertrailapp.com), or [Kibana](https://www.elastic.co/products/kibana).
+</Note>
+
+## Deployment modes
+
+| Mode | How to enable | Best for |
+|---|---|---|
+| **Server** (default) | `DOZZLE_MODE=server` | Single host or multi-host via agents |
+| **Swarm** | `DOZZLE_MODE=swarm` | Docker Swarm clusters |
+| **Kubernetes** | `DOZZLE_MODE=k8s` | Kubernetes pod log monitoring |
+| **Agent** | Run `dozzle agent` subcommand | Remote Docker hosts connected to a central Dozzle instance |
+
+## Explore the docs
+
+<CardGroup cols={2}>
+  <Card title="Get started" icon="rocket" href="/getting-started">
+    Run Dozzle in under a minute with Docker CLI or Docker Compose.
+  </Card>
+  <Card title="Configuration reference" icon="sliders" href="/configuration">
+    All environment variables and CLI flags for customizing Dozzle.
+  </Card>
+  <Card title="Docker Swarm" icon="diagram-project" href="/deployment/swarm-mode">
+    Deploy as a global service across every Swarm node automatically.
+  </Card>
+  <Card title="Agent mode" icon="network-wired" href="/deployment/agent-mode">
+    Monitor multiple Docker hosts securely over TLS with Dozzle agents.
+  </Card>
+  <Card title="Authentication" icon="lock" href="/features/authentication">
+    Set up file-based or forward-proxy auth with role-based access control.
+  </Card>
+  <Card title="Kubernetes" icon="dharmachakra" href="/deployment/kubernetes">
+    View pod logs across namespaces with RBAC-scoped access.
+  </Card>
+</CardGroup>

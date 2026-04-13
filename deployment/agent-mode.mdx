@@ -1,0 +1,268 @@
+---
+title: Monitor multiple Docker hosts with Dozzle agent mode
+description: Run a lightweight agent on each remote Docker host and connect them to a central Dozzle instance over encrypted mTLS. No Docker socket exposure required.
+---
+
+Agent mode lets you monitor containers across multiple Docker hosts from a single Dozzle UI. You run a small agent process on each remote host — it exposes the local Docker API over a secured gRPC connection. Your main Dozzle instance connects to one or more agents and merges all their containers into a single view.
+
+All communication uses TLS. By default, Dozzle generates a self-signed certificate pair at startup that is valid only between Dozzle instances.
+
+<Note>
+  If you are running Docker Swarm, you do not need agents. Dozzle discovers swarm nodes automatically. See [swarm mode](/deployment/swarm-mode) for details.
+</Note>
+
+## Comparison: agent vs remote connection
+
+Agents are the recommended way to connect to remote hosts. The table below summarizes the differences:
+
+| Feature | Agent | Remote connection |
+|---|---|---|
+| Performance | Better — load is distributed | Worse — all processing on the UI host |
+| Security | Private TLS (mTLS) | Insecure or requires Docker TLS setup |
+| Ease of use | Works out of the box | Requires exposing the Docker socket |
+| Permissions | Full Docker access | Can be scoped with a socket proxy |
+| Reconnect | Automatic | Requires UI restart |
+| Healthcheck | Built-in | Not available |
+| Filters | Supported | Not supported |
+
+## Set up an agent and connect
+
+<Steps>
+  <Step title="Run an agent on the remote host">
+    Start Dozzle with the `agent` subcommand on the host you want to monitor. The agent listens on port `7007` by default.
+
+    <CodeGroup>
+
+    ```bash CLI
+    docker run -d \
+      -v /var/run/docker.sock:/var/run/docker.sock \
+      -p 7007:7007 \
+      amir20/dozzle:latest agent
+    ```
+
+    ```yaml docker-compose.yml
+    services:
+      dozzle-agent:
+        image: amir20/dozzle:latest
+        command: agent
+        volumes:
+          - /var/run/docker.sock:/var/run/docker.sock:ro
+        ports:
+          - 7007:7007
+    ```
+
+    </CodeGroup>
+
+    <Tip>
+      You do not need to expose port 7007 if the agent and the main Dozzle instance share a Docker network. Docker's internal DNS handles the connection.
+    </Tip>
+  </Step>
+
+  <Step title="Connect your Dozzle instance to the agent">
+    Pass the agent's address to the main Dozzle instance with `--remote-agent` or `DOZZLE_REMOTE_AGENT`.
+
+    <CodeGroup>
+
+    ```bash CLI
+    docker run -d \
+      -p 8080:8080 \
+      amir20/dozzle:latest --remote-agent agent-host:7007
+    ```
+
+    ```yaml docker-compose.yml
+    services:
+      dozzle:
+        image: amir20/dozzle:latest
+        environment:
+          - DOZZLE_REMOTE_AGENT=agent-host:7007
+        ports:
+          - 8080:8080
+    ```
+
+    </CodeGroup>
+
+    If you also want to monitor the local host, mount the local Docker socket as well:
+
+    ```yaml
+    services:
+      dozzle:
+        image: amir20/dozzle:latest
+        volumes:
+          - /var/run/docker.sock:/var/run/docker.sock
+        environment:
+          - DOZZLE_REMOTE_AGENT=agent-host:7007
+        ports:
+          - 8080:8080
+    ```
+  </Step>
+</Steps>
+
+## Connect to multiple agents
+
+Provide a comma-separated list of agent addresses in `DOZZLE_REMOTE_AGENT`, or repeat the `--remote-agent` flag:
+
+```bash
+docker run -d -p 8080:8080 amir20/dozzle:latest \
+  --remote-agent agent1:7007 \
+  --remote-agent agent2:7007
+```
+
+```yaml
+environment:
+  - DOZZLE_REMOTE_AGENT=agent1:7007,agent2:7007
+```
+
+Each agent appears as a separate host in the Dozzle UI.
+
+## Advanced options
+
+### Healthcheck
+
+Add a Docker healthcheck so that Docker (and your orchestrator) marks the agent as unhealthy if it loses its connection to the local Docker socket:
+
+```yaml
+services:
+  dozzle-agent:
+    image: amir20/dozzle:latest
+    command: agent
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 5s
+      retries: 5
+      start_period: 5s
+      start_interval: 5s
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - 7007:7007
+```
+
+### Custom hostname
+
+By default, the agent uses the Docker system ID to identify itself. Set `DOZZLE_HOSTNAME` to display a friendlier name in the UI:
+
+<CodeGroup>
+
+```bash CLI
+docker run -d \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -p 7007:7007 \
+  amir20/dozzle:latest agent --hostname my-special-name
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle-agent:
+    image: amir20/dozzle:latest
+    command: agent
+    environment:
+      - DOZZLE_HOSTNAME=my-special-name
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - 7007:7007
+```
+
+</CodeGroup>
+
+### Container filters
+
+Restrict which containers the agent exposes by setting `DOZZLE_FILTER`. The filter syntax is identical to Docker's:
+
+```yaml
+services:
+  dozzle-agent:
+    image: amir20/dozzle:latest
+    command: agent
+    environment:
+      - DOZZLE_FILTER=label=color
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+```
+
+Agent-level filters are combined with any filters set in the UI. Only containers matching both are shown.
+
+### Custom TLS certificates
+
+By default, Dozzle uses self-signed certificates that are shared among Dozzle instances automatically. If the agent port is publicly reachable and you want to prevent unauthorized Dozzle instances from connecting, provide your own certificates.
+
+Dozzle looks for certificates at `/dozzle_cert.pem` and `/dozzle_key.pem` by default. Override the paths with `DOZZLE_CERT` and `DOZZLE_KEY` (or `--cert` and `--key` flags).
+
+**Using Docker secrets (recommended):**
+
+```yaml
+services:
+  agent:
+    image: amir20/dozzle:latest
+    command: agent
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    secrets:
+      - source: cert
+        target: /dozzle_cert.pem
+      - source: key
+        target: /dozzle_key.pem
+    ports:
+      - 7007:7007
+secrets:
+  cert:
+    file: ./cert.pem
+  key:
+    file: ./key.pem
+```
+
+**Using a mounted directory:**
+
+```yaml
+services:
+  agent:
+    image: amir20/dozzle:latest
+    command: agent
+    environment:
+      - DOZZLE_CERT=/certs/my-cert.pem
+      - DOZZLE_KEY=/certs/my-key.pem
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./certs:/certs
+    ports:
+      - 7007:7007
+```
+
+**Using CLI flags:**
+
+<CodeGroup>
+
+```bash CLI
+docker run -d \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v ./certs:/certs \
+  -p 7007:7007 \
+  amir20/dozzle:latest agent --cert /certs/my-cert.pem --key /certs/my-key.pem
+```
+
+```yaml docker-compose.yml
+services:
+  agent:
+    image: amir20/dozzle:latest
+    command: agent --cert /certs/my-cert.pem --key /certs/my-key.pem
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./certs:/certs
+    ports:
+      - 7007:7007
+```
+
+</CodeGroup>
+
+Provide the same certificate and key to the Dozzle instance that connects to the agent. Generate a self-signed pair with:
+
+```bash
+openssl genpkey -algorithm Ed25519 -out key.pem
+openssl req -new -key key.pem -out request.csr \
+  -subj "/C=US/ST=California/L=San Francisco/O=My Company"
+openssl x509 -req -in request.csr -signkey key.pem -out cert.pem -days 365
+```
+
+## Troubleshooting
+
+**Duplicate host error** — If you see `An agent with an existing ID was found. Removing the duplicate host.`, two agents share the same Docker system ID. Remove `/var/lib/docker/engine-id` on the affected host and restart the agent to generate a new ID.

@@ -1,0 +1,155 @@
+---
+title: Deploy Dozzle on Kubernetes and monitor pod logs live
+description: Run Dozzle in your Kubernetes cluster with RBAC and the Metrics API. View pod logs across namespaces and monitor CPU and memory from a single interface.
+---
+
+Dozzle supports Kubernetes starting from v8.11. In Kubernetes mode, you deploy a single Dozzle instance — it does not need to run on every node. Dozzle uses the Kubernetes API to stream pod logs and reads resource metrics from the Metrics API, giving you a familiar log-viewer experience inside a cluster.
+
+## Prerequisites
+
+- A running Kubernetes cluster.
+- `kubectl` configured with access to the cluster.
+- The [Kubernetes Metrics Server](https://github.com/kubernetes-sigs/metrics-server) installed (required for CPU and memory stats).
+
+## Apply the manifests
+
+The configuration below creates all required resources in one file: a `ServiceAccount`, a `ClusterRole` with the necessary permissions, a `ClusterRoleBinding`, a `Deployment`, and a `Service`.
+
+```yaml
+# rbac.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pod-viewer
+---
+# clusterrole.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pod-viewer-role
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "nodes"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+---
+# clusterrolebinding.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pod-viewer-binding
+subjects:
+  - kind: ServiceAccount
+    name: pod-viewer
+    namespace: default
+roleRef:
+  kind: ClusterRole
+  name: pod-viewer-role
+  apiGroup: rbac.authorization.k8s.io
+---
+# deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dozzle
+spec:
+  selector:
+    matchLabels:
+      app: dozzle
+  template:
+    metadata:
+      labels:
+        app: dozzle
+    spec:
+      serviceAccountName: pod-viewer
+      containers:
+        - name: dozzle
+          image: amir20/dozzle:latest
+          ports:
+            - containerPort: 8080
+          env:
+            - name: DOZZLE_MODE
+              value: "k8s"
+---
+# service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: dozzle-service
+spec:
+  type: ClusterIP
+  selector:
+    app: dozzle
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP
+```
+
+Apply it with:
+
+```bash
+kubectl apply -f dozzle.yaml
+```
+
+<Warning>
+  If you deploy into a namespace other than `default` (for example with Flux CD or Argo CD), update the `namespace` field inside the `ClusterRoleBinding` subjects section to match your target namespace.
+</Warning>
+
+## Install the Metrics API
+
+Dozzle relies on the Kubernetes Metrics API to display CPU and memory usage for pods. Install the Metrics Server if it is not already running:
+
+```bash
+kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+```
+
+Verify the Metrics API is responding:
+
+```bash
+kubectl top pod
+```
+
+## Filter by namespace
+
+By default, Dozzle monitors all namespaces. To restrict it to one or more namespaces, set `DOZZLE_NAMESPACE` in the Deployment:
+
+```yaml
+env:
+  - name: DOZZLE_MODE
+    value: "k8s"
+  - name: DOZZLE_NAMESPACE
+    value: "production"
+```
+
+You can provide a comma-separated list of namespaces. Dozzle monitors each one separately and combines the results in the UI:
+
+```yaml
+env:
+  - name: DOZZLE_NAMESPACE
+    value: "production,staging"
+```
+
+## Filter by label
+
+Use `DOZZLE_FILTER` to scope Dozzle to a subset of pods — the syntax is the same as Docker label filters:
+
+```yaml
+env:
+  - name: DOZZLE_MODE
+    value: "k8s"
+  - name: DOZZLE_FILTER
+    value: "env=prod"
+```
+
+You can combine `DOZZLE_NAMESPACE` and `DOZZLE_FILTER` to narrow the scope further.
+
+## Other configuration
+
+All environment variables supported in Docker mode work the same way in Kubernetes mode. You can enable authentication, container actions, and custom hostnames using the same `DOZZLE_*` variables — set them as `env` entries in the Deployment spec.
+
+<Note>
+  Kubernetes support is relatively new. Some features available in Docker mode may behave differently or have limitations. Follow [this discussion](https://github.com/amir20/dozzle/discussions/3614) to report issues or suggest improvements.
+</Note>

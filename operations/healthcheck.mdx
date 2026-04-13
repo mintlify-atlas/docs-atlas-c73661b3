@@ -1,0 +1,46 @@
+---
+title: Configure Docker healthchecks for Dozzle containers
+description: Use the built-in dozzle healthcheck subcommand to monitor Dozzle container health. Configure interval, retries, and start_period for reliable status reporting.
+---
+
+Dozzle includes a built-in `dozzle healthcheck` subcommand you can use to verify that the Dozzle process is running and responsive. Healthchecks are not enabled by default because they add a small amount of CPU overhead, so you opt in by configuring them explicitly.
+
+## Configuring healthcheck in docker-compose.yml
+
+Add a `healthcheck` block to your Dozzle service definition. The example below checks the health of Dozzle every 3 seconds, with a 30-second grace period on startup:
+
+```yaml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - 8080:8080
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 3s
+      timeout: 30s
+      retries: 5
+      start_period: 30s
+```
+
+### Configuration fields
+
+| Field          | Description                                                                 |
+| -------------- | --------------------------------------------------------------------------- |
+| `test`         | The command Docker runs to check container health.                         |
+| `interval`     | How often Docker runs the check. `3s` is a reasonable default.             |
+| `timeout`      | Maximum time allowed for the check to complete before it is considered failed. |
+| `retries`      | Number of consecutive failures before the container is marked unhealthy.   |
+| `start_period` | Grace period after container start before failures count against `retries`.|
+
+<Warning>
+The `dozzle healthcheck` command does not work with the `--health-cmd` Docker flag due to a [bug in Docker](https://github.com/docker/cli/issues/3719). You must use the `healthcheck` block inside `docker-compose.yml` instead of passing `--health-cmd` on the command line.
+</Warning>
+
+## Agent healthcheck
+
+When you run Dozzle in multi-host mode, `dozzle healthcheck` skips agents — agents are not required for the healthcheck to pass. If you want to verify agent connectivity independently, configure a healthcheck directly on each agent container. The agent healthcheck checks the connection between the agent process and its local Docker daemon.
+
+See the [agent setup guide](/deployment/agent-mode) for full instructions on configuring healthchecks on agent containers.

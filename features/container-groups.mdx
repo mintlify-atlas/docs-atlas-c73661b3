@@ -1,0 +1,66 @@
+---
+title: "Group containers by stack, service, or label in Dozzle"
+description: "Dozzle groups containers by Compose stack and Swarm service automatically. Use dev.dozzle.group for custom groups and dev.dozzle.name to override display names."
+---
+
+Dozzle groups related containers together in the UI so you can view their merged log streams from a single page. Grouping can happen automatically based on Docker metadata, or you can define your own groups using container labels.
+
+## Automatic grouping
+
+Dozzle applies the following grouping rules automatically:
+
+- **Docker Compose stacks** — containers are grouped by their Compose project name (the `com.docker.compose.project` label)
+- **Docker Swarm services** — when the `com.docker.swarm.service.name` label is present, Dozzle switches to Swarm mode and joins all replicas of the same service into one group
+
+No configuration is required for automatic grouping.
+
+## Custom groups
+
+Add the `dev.dozzle.group` label to any container to place it in a named group. All containers sharing the same group name are merged together in the UI.
+
+<CodeGroup>
+
+```bash docker run
+docker run --label dev.dozzle.group=myapp hello-world
+```
+
+```yaml docker-compose.yml
+services:
+  app:
+    image: hello-world
+    labels:
+      - dev.dozzle.group=myapp
+```
+
+</CodeGroup>
+
+## Custom container names
+
+By default, Dozzle uses the container name reported by Docker. If you cannot change the container name itself, use the `dev.dozzle.name` label to override the display name shown in the UI.
+
+<CodeGroup>
+
+```bash docker run
+docker run --label dev.dozzle.name=hello hello-world
+```
+
+```yaml docker-compose.yml
+services:
+  app:
+    image: hello-world
+    labels:
+      - dev.dozzle.name=hello
+```
+
+</CodeGroup>
+
+## Coolify integration
+
+If you run containers managed by [Coolify](https://coolify.io/), Dozzle automatically reads Coolify's labels as fallbacks:
+
+| Coolify label            | Dozzle equivalent         |
+| ------------------------ | ------------------------- |
+| `coolify.serviceName`    | Used as container name if `dev.dozzle.name` is not set |
+| `coolify.projectName`    | Used for grouping if `dev.dozzle.group` is not set     |
+
+No additional configuration is needed for Coolify deployments.

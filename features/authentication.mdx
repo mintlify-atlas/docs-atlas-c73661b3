@@ -1,0 +1,381 @@
+---
+title: "Secure Dozzle with file-based or proxy authentication"
+description: "Enable simple file-based auth or forward-proxy auth in Dozzle. Set roles, per-user container filters, cookie TTL, and integrate with Authelia or Cloudflare."
+---
+
+Dozzle supports two authentication modes: **simple** (file-based) and **forward-proxy**. In both modes, Dozzle stores user settings in the `/data` directory, so you should mount that path as a volume to persist data across restarts.
+
+<Tabs>
+  <Tab title="Simple (file-based)">
+
+## File-based user management
+
+Set `--auth-provider` to `simple` to enable built-in user management. Dozzle reads user credentials from `/data/users.yml` (or `/data/users.yaml` as a fallback). The log output will confirm which file is loaded.
+
+### users.yml format
+
+```yaml
+users:
+  admin:
+    email: me@email.net
+    name: Admin
+    # Generate with: docker run -it --rm amir20/dozzle generate admin --password password --email me@email.net --name "Admin"
+    password: $2a$11$9ho4vY2LdJ/WBopFcsAS0uORC0x2vuFHQgT/yBqZyzclhHsoaIkzK
+    filter:
+    roles:
+```
+
+Dozzle uses `email` to generate [Gravatar](https://gravatar.com/) avatars — this field is optional. Passwords are hashed with **bcrypt**.
+
+<Warning>
+  Earlier versions of Dozzle used SHA-256 for password hashing. Bcrypt is now required for new passwords. Dozzle falls back to SHA-256 only when it cannot detect a bcrypt hash. Update existing password hashes using the `generate` command.
+</Warning>
+
+### Mounting the data volume
+
+<CodeGroup>
+
+```bash cli
+docker run \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /path/to/dozzle/data:/data \
+  -p 8080:8080 \
+  amir20/dozzle --auth-provider simple
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /path/to/dozzle/data:/data
+    ports:
+      - 8080:8080
+    environment:
+      DOZZLE_AUTH_PROVIDER: simple
+```
+
+```yaml users.yml
+users:
+  admin:
+    email: me@email.net
+    name: Admin
+    password: $2a$11$9ho4vY2LdJ/WBopFcsAS0uORC0x2vuFHQgT/yBqZyzclhHsoaIkzK
+```
+
+</CodeGroup>
+
+### Using Docker secrets
+
+If you prefer to manage credentials as Docker secrets rather than bind-mounting a file, pass the secret directly to the expected path:
+
+```yaml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    environment:
+      - DOZZLE_AUTH_PROVIDER=simple
+    secrets:
+      - source: users
+        target: /data/users.yml
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - dozzle:/data
+secrets:
+  users:
+    file: users.yml
+volumes:
+  dozzle:
+```
+
+### Generating users.yml
+
+Use the built-in `generate` command to create a `users.yml` with a hashed password:
+
+```bash
+docker run -it --rm amir20/dozzle generate admin \
+  --password password \
+  --email test@email.net \
+  --name "John Doe" \
+  --user-filter name=foo \
+  --user-roles shell > users.yml
+```
+
+Run `docker run -it --rm amir20/dozzle generate --help` to see all available options. The `--user-filter` flag accepts a comma-separated list of filters, and `--user-roles` accepts a comma-separated list of roles.
+
+### Extending cookie lifetime
+
+By default, Dozzle issues session cookies that expire when the browser closes. Use `--auth-ttl` to set a fixed duration instead:
+
+<CodeGroup>
+
+```bash cli
+docker run \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /path/to/dozzle/data:/data \
+  -p 8080:8080 \
+  amir20/dozzle --auth-provider simple --auth-ttl 48h
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /path/to/dozzle/data:/data
+    ports:
+      - 8080:8080
+    environment:
+      DOZZLE_AUTH_PROVIDER: simple
+      DOZZLE_AUTH_TTL: 48h
+```
+
+</CodeGroup>
+
+<Note>
+  Only `s` (seconds), `m` (minutes), and `h` (hours) are valid time units for `--auth-ttl`.
+</Note>
+
+### Per-user filters
+
+You can restrict which containers each user sees by adding a `filter` field to their entry in `users.yml`. If a user has no filter set, the global `--filter` flag applies instead.
+
+```yaml
+users:
+  admin:
+    name: Admin
+    password: $2a$11$9ho4vY2LdJ/WBopFcsAS0uORC0x2vuFHQgT/yBqZyzclhHsoaIkzK
+    filter:          # no filter — sees all containers
+
+  guest:
+    name: Guest
+    password: $2a$11$9ho4vY2LdJ/WBopFcsAS0uORC0x2vuFHQgT/yBqZyzclhHsoaIkzK
+    filter: "label=com.example.app"
+```
+
+### Role-based access
+
+Roles define what actions a user can perform. Set them in the `roles` field of `users.yml`:
+
+```yaml
+users:
+  admin:
+    name: Admin
+    password: $2a$11$9ho4vY2LdJ/WBopFcsAS0uORC0x2vuFHQgT/yBqZyzclhHsoaIkzK
+    roles:           # empty — defaults to all roles
+
+  guest:
+    name: Guest
+    password: $2a$11$9ho4vY2LdJ/WBopFcsAS0uORC0x2vuFHQgT/yBqZyzclhHsoaIkzK
+    roles: shell
+```
+
+| Role       | Description                                        |
+| ---------- | -------------------------------------------------- |
+| `shell`    | Allows attaching to and executing commands in containers |
+| `actions`  | Allows starting, stopping, and restarting containers |
+| `download` | Allows downloading container logs                  |
+| `none`     | Denies all actions                                 |
+| `all`      | Allows all actions (default when roles is empty)   |
+
+You can combine roles as a comma-separated list: `roles: shell,download`.
+
+  </Tab>
+  <Tab title="Forward proxy">
+
+## Forward proxy authentication
+
+Set `--auth-provider` to `forward-proxy` to delegate authentication to an upstream proxy. Dozzle reads user identity from HTTP headers injected by the proxy.
+
+<CodeGroup>
+
+```bash cli
+docker run \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -p 8080:8080 \
+  amir20/dozzle --auth-provider forward-proxy
+```
+
+```yaml docker-compose.yml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - 8080:8080
+    environment:
+      DOZZLE_AUTH_PROVIDER: forward-proxy
+```
+
+</CodeGroup>
+
+### Expected headers
+
+| Header          | Description                                                      |
+| --------------- | ---------------------------------------------------------------- |
+| `Remote-User`   | Username, e.g. `johndoe`                                         |
+| `Remote-Email`  | User's email address (also used for Gravatar lookup)             |
+| `Remote-Name`   | Display name, e.g. `John Doe`                                    |
+| `Remote-Filter` | Comma-separated list of container filters allowed for the user   |
+| `Remote-Roles`  | Comma-separated list of roles granted to the user                |
+
+You can override the default header names using the corresponding environment variables:
+
+| Environment variable       | Default header  |
+| -------------------------- | --------------- |
+| `DOZZLE_AUTH_HEADER_USER`   | `Remote-User`   |
+| `DOZZLE_AUTH_HEADER_EMAIL`  | `Remote-Email`  |
+| `DOZZLE_AUTH_HEADER_NAME`   | `Remote-Name`   |
+| `DOZZLE_AUTH_HEADER_FILTER` | `Remote-Filter` |
+| `DOZZLE_AUTH_HEADER_ROLES`  | `Remote-Roles`  |
+
+### Logout URL
+
+Configure a logout URL so that Dozzle redirects users to your proxy's sign-out endpoint:
+
+```yaml
+environment:
+  DOZZLE_AUTH_LOGOUT_URL: https://oauth2.example.com/oauth2/sign_out
+```
+
+### Authelia example
+
+[Authelia](https://www.authelia.com/) is an open-source authentication and authorization server. The following example uses Traefik as the reverse proxy and passes the required headers to Dozzle.
+
+<AccordionGroup>
+  <Accordion title="Expand Authelia + Traefik compose example">
+
+<CodeGroup>
+
+```yaml docker-compose.yml
+networks:
+  net:
+    driver: bridge
+
+services:
+  authelia:
+    image: authelia/authelia
+    container_name: authelia
+    volumes:
+      - ./authelia:/config
+    networks:
+      - net
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.authelia.rule=Host(`authelia.example.com`)"
+      - "traefik.http.routers.authelia.entrypoints=https"
+      - "traefik.http.routers.authelia.tls=true"
+      - "traefik.http.routers.authelia.tls.options=default"
+      - "traefik.http.middlewares.authelia.forwardauth.address=http://authelia:9091/api/verify?rd=https://authelia.example.com"
+      - "traefik.http.middlewares.authelia.forwardauth.trustForwardHeader=true"
+      - "traefik.http.middlewares.authelia.forwardauth.authResponseHeaders=Remote-User,Remote-Groups,Remote-Name,Remote-Email"
+    expose:
+      - 9091
+    restart: unless-stopped
+
+  traefik:
+    image: traefik:2.10.5
+    container_name: traefik
+    volumes:
+      - ./traefik:/etc/traefik
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - net
+    ports:
+      - "80:80"
+      - "443:443"
+    command:
+      - "--api"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedByDefault=false"
+      - "--entrypoints.http=true"
+      - "--entrypoints.http.address=:80"
+      - "--entrypoints.http.http.redirections.entrypoint.to=https"
+      - "--entrypoints.https=true"
+      - "--entrypoints.https.address=:443"
+
+  dozzle:
+    image: amir20/dozzle:latest
+    networks:
+      - net
+    environment:
+      DOZZLE_AUTH_PROVIDER: forward-proxy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.dozzle.rule=Host(`dozzle.example.com`)"
+      - "traefik.http.routers.dozzle.entrypoints=https"
+      - "traefik.http.routers.dozzle.tls=true"
+      - "traefik.http.routers.dozzle.middlewares=authelia@docker"
+    expose:
+      - 8080
+    restart: unless-stopped
+```
+
+```yaml configuration.yml
+jwt_secret: a_very_important_secret
+default_redirection_url: https://public.example.com
+
+server:
+  host: 0.0.0.0
+  port: 9091
+
+authentication_backend:
+  file:
+    path: /config/users_database.yml
+
+access_control:
+  default_policy: deny
+  rules:
+    - domain: dozzle.example.com
+      policy: one_factor
+
+session:
+  secret: unsecure_session_secret
+  domain: example.com
+
+storage:
+  encryption_key: you_must_generate_a_random_string_of_more_than_twenty_chars_and_configure_this
+  local:
+    path: /config/db.sqlite3
+
+notifier:
+  filesystem:
+    filename: /config/notification.txt
+```
+
+</CodeGroup>
+
+<Note>Authelia requires valid SSL certificates — HTTP-only setups are not supported.</Note>
+
+  </Accordion>
+</AccordionGroup>
+
+### Cloudflare Zero Trust example
+
+Cloudflare Zero Trust provides authenticated access to self-hosted applications. Configure Dozzle to read from the Cloudflare access headers:
+
+```yaml
+services:
+  dozzle:
+    image: amir20/dozzle:latest
+    environment:
+      DOZZLE_AUTH_PROVIDER: forward-proxy
+      DOZZLE_AUTH_HEADER_USER: Cf-Access-Authenticated-User-Email
+      DOZZLE_AUTH_HEADER_EMAIL: Cf-Access-Authenticated-User-Email
+      DOZZLE_AUTH_HEADER_NAME: Cf-Access-Authenticated-User-Email
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    expose:
+      - 8080
+    restart: unless-stopped
+```
+
+After starting the container, configure the application in the [Cloudflare Zero Trust dashboard](https://developers.cloudflare.com/cloudflare-one/applications/configure-apps/self-hosted-apps/).
+
+  </Tab>
+</Tabs>
